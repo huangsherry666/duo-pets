@@ -1,0 +1,674 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>两个人的桌角</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f7f4;color:#292939;font:15px system-ui;min-height:100svh;display:grid;place-items:center}main{width:min(94vw,720px);padding:20px 0}canvas{touch-action:none;user-select:none;display:block;width:100%;border-radius:26px;background:#e3ecfa}nav,footer{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:16px}button{font:inherit;color:inherit;background:transparent;border:0;border-radius:30px;padding:9px 15px;cursor:pointer}button:hover{background:#e5e6ea}button.on{background:#302e3c;color:white}footer button{color:#5d5b68;font-size:14px;padding:6px 14px}header{display:flex;justify-content:space-between;align-items:baseline;margin:0 8px 14px}strong{font-size:19px}small{color:#686679}
+</style>
+<main><header><strong>两个人的桌角</strong><small>按住任意小人拖动，松手放下</small></header><style>
+#duo{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 15px}
+#duo button{display:flex;align-items:center;gap:10px;background:white;box-shadow:0 1px 4px #29293912;padding:6px 17px 6px 6px;font-size:14px;font-weight:500}
+#duo button:hover,#duo button.over{box-shadow:0 0 0 2px #9797b2}
+#duo img{background:#e3ecfa;width:40px;height:40px;border-radius:50%;object-fit:cover}
+#duo span{color:#dd677e}
+#crop{border:none;border-radius:24px;color:inherit;text-align:center;padding:24px;width:min(340px,94vw)}
+#crop::backdrop{background:#24243655}
+#crop canvas{border-radius:50%;width:min(218px,66vw);margin:18px auto 12px;cursor:move;background:white;outline:1px solid #dedee5}
+#zoom{width:74%;accent-color:#393845;vertical-align:middle;margin:0 12px}
+#crop p,#note{font-size:13px;color:#686679;text-align:center}
+#crop div{display:flex;justify-content:space-between;align-items:center}
+#crop button{font-size:14px}#crop button:disabled{opacity:.35}
+#note:empty{display:none}
+@media(max-width:480px){#duo{gap:8px}#duo button{gap:5px;padding-right:10px}header{flex-wrap:wrap;gap:5px}strong{font-size:17px}small{font-size:12px}}
+</style>
+<section id="duo" aria-label="更换头像">
+<button id="face0"><img draggable="false" alt="">左边头像 ＋</button><span>♥</span>
+<button id="face1"><img draggable="false" alt="">右边头像 ＋</button>
+</section>
+<input hidden type="file" id="upload" accept="image/png,image/jpeg,image/webp,image/heic,image/avif,image/gif">
+<p id="note" role="status"></p>
+<dialog id="crop" aria-labelledby="titleCrop">
+<strong id="titleCrop"></strong>
+<canvas width="400" height="400" id="portrait"></canvas>
+−<input aria-label="缩放头像" id="zoom" type="range" min="1" max="5" step="0.01" value="1">＋
+<p>拖动图片调整位置 · 只保存在本机</p>
+<div><button id="cancelCrop">取消</button><button id="newPhoto">重新选图</button><button class="on" id="apply">用这张</button></div>
+</dialog>
+
+<canvas id="stage" width="1800" height="1260"></canvas><nav></nav><footer><button id="again">重播</button><button id="stop">暂停</button><button id="auto">连续播放 · 关</button><button hidden id="resetPictures">恢复示例头像</button></footer></main>
+<style>body,main,#stage{width:100vw;height:100vh;overflow:hidden;background:transparent;padding:0;border-radius:0}main>*:not(#stage){display:none!important}</style>
+<script src="art.js"></script><script>
+function head(i,y){const h=i?96:106,w=Math.min(142,h*pics[i].naturalWidth/pics[i].naturalHeight);c.drawImage(pics[i],-w/2,y-h+4,w,h)}
+
+const $=s=>document.querySelector(s),c=$('#stage').getContext('2d'),ink='#302e3c',pink='#f26c82',g='#32856a',tau=Math.PI*2
+const pics=picsData.map(src=>{let a=new Image();a.src=src;return a})
+const names=['送玫瑰','头顶平衡伞','气呼呼追跑','错拍小舞步','蹭一蹭','打瞌睡','拎起跟随','窗口探头']
+let scene=0,t=0,paused=false,auto=false,last=0
+function select(i){resetLift();scene=i;$('small').textContent=i===7?'点另一扇模拟窗口切换':'拖走一位，另一位会追过来';t=0;paused=false;$('#stop').textContent='暂停';document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',i===j))}
+names.forEach((n,i)=>{let b=document.createElement('button');b.textContent=n;b.onclick=()=>{select(i);auto=false;statusText()};$('nav').append(b)})
+function statusText(){$('#auto').textContent='连续播放 · '+(auto?'开':'关')}
+$('#auto').onclick=()=>{auto=!auto;if(auto&&scene>=6)select(0);statusText()}
+$('#stop').onclick=()=>{paused=!paused;$('#stop').textContent=paused?'继续':'暂停'}
+$('#again').onclick=()=>select(scene)
+function ease(a,b){let x=Math.max(0,Math.min(1,(t-a)/(b-a)));return x*x*(3-2*x)}
+const gate=(a,b,d,e)=>ease(a,b)-ease(d,e),mix=(a,b,k)=>a+(b-a)*k
+function at(x,y,r,fn){c.save();c.translate(x,y);c.rotate(r);fn();c.restore()}
+function dot(x,y,w,h,col){c.fillStyle=col;c.beginPath();c.ellipse(x,y,w,h,0,0,tau);c.fill()}
+function path(p,col,w=0){let a=new Path2D(p);if(w){c.lineWidth=w;c.strokeStyle=col;c.stroke(a)}else{c.fillStyle=col;c.fill(a)}}
+function heart(x,y,k){if(k<=0)return;at(x,y,0,()=>{c.scale(k,k);path('M0 11 C-34 -11 -6 -21 0 -9 C8 -22 32 -10 0 11',pink)})}
+function star(x,y,k){at(x,y,t,()=>{c.scale(k,k);path('M0 -16 Q2 -2 14 0 Q2 2 0 16 Q-2 2 -14 0 Q-2 -2 0 -16','#f7ac30')})}
+const props=propsData.map(src=>{const p=new Image();p.src=src;return p})
+function rose(x,y,r){at(x,y,r,()=>{
+ c.shadowColor='#4b0a2533';c.shadowBlur=6;c.shadowOffsetY=3
+ c.drawImage(props[0],-26,-68,54,81)
+})}
+function balance(x,y,angle){
+ at(x,y,angle,()=>{
+ path('M0 -98V-9Q0 4 -8 -1Q-12 -4 -10 -10','#50251b',5)
+ path('M-1 -98V-9Q-1 2 -7 -2','#e9bc72',1.6)
+ at(0,-71,0,()=>{
+ dot(0,1,80,10,'#560f21')
+ c.save();c.beginPath();c.moveTo(-86,0);c.bezierCurveTo(-61,-50,61,-50,86,0);c.quadraticCurveTo(0,14,-86,0);c.clip()
+ c.drawImage(props[1],-92,-39,184,80)
+ for(let j=-2;j<=2;j++)path('M0 -37 Q'+j*26+' -29 '+j*40+' 7','#60111b99',1.5)
+ c.restore();path('M0 -37V-42','#633920',3);dot(0,-42,2,2,'#c69553')
+ })
+ })
+}
+function angry(x,y){
+ at(x,y,.21,()=>{for(let n=0;n<4;n++)at(0,0,n*Math.PI/2,()=>path('M2 -10 Q2 -3 10 -3','#e34138',3))})
+}
+function approach(v,brake=.64){
+ if(v<=brake)return v
+ const z=Math.min(1,(v-brake)/((1-brake)*1.6))
+ // Hermite slope 1.6 -> .65, joined at full speed.
+ return brake+(1-brake)*z*(1.6+z*(-.85+.25*z))
+}
+function travel(distance,start,end,back,finish,i){
+ const returning=t>=back
+ const v=returning?(t-back)/(finish-back):approach((t-start)/(end-start))
+ const q=Math.min(1,Math.max(0,v))
+ const u=returning?1-ease(back,finish):q*q*(3-2*q)
+ const walk=Math.min(1,Math.max(0,Math.min(v,1-v)*9))
+ const beats=Math.max(2,Math.round((end-start)*(i?5:4.3)))
+ const phase=tau*(beats*v+.065*Math.sin(v*12+i))
+ return [distance*u,walk,phase,t<back?1:-1]
+}
+// Faster attack, longer deceleration, zero velocity at either end.
+function accent(a,b){
+ const v=Math.max(0,Math.min(1,(t-a)/(b-a)))
+ return 1-(1-v)**4*(1+4*v)
+}
+function sleepyStep(i,d){
+ const retreat=t>5.32, start=retreat?5.32+.13*i:.14+.28*i
+ const duration=retreat?.56:.73
+ const feet=[0,0],lift=[0,0]
+ for(let k=0;k<3;k++){
+   const j=(k+i+Number(retreat))%2,a=start+k*duration
+   const q=ease(a,a+duration)
+   feet[j]+=(k===1?32:16)*q
+   lift[j]+=8*Math.sin(Math.PI*q)
+ }
+ const mid=(feet[0]+feet[1])/2,sign=retreat?-d:d
+ return {dx:retreat?32-mid:mid, legs:feet.map((v,j)=>[(j?18:-18)+sign*(v-mid),lift[j]]),sway:(lift[0]-lift[1])/8}
+}
+function chuckle(){
+ return gate(4.63,4.94,4.98,5.29)+.72*gate(5.29,5.55,5.61,6.02)
+}
+function surprise(){return gate(1.32,1.64,1.87,2.43)}
+// Face accents are local to the illustrated demo portrait only.
+function expression(scene,laugh){
+ const surpriseLevel=scene===0?surprise():0
+ const joy=scene===1?gate(4.53,4.85,6.02,6.44):gate(3.34,3.65,4.18,4.53)
+ const glow=scene===1?laugh:gate(1.62,2.27,4.58,5.31)
+ const dark='#382734',skin='#ffd6b8'
+ if(!joy&&!glow&&!surpriseLevel)return
+ for(const side of [-1,1]){
+  at(18.7*side,-37.4,0,()=>{
+   if(joy>0){
+    dot(0,0,5.3,6.9,skin)
+    if(joy<.68){
+     dot(0,0,4,5.65*(1-joy*1.36),dark)
+     if(joy<.42)dot(-1,-2*(1-joy),1.3,1.3,'white')
+    }else{
+     const arc=(joy-.68)*13
+     path('M-5 1 Q0 '+(1-arc*1.6)+' 5 1',dark,2.25)
+    }
+   }
+   if(surpriseLevel>0){
+    dot(0,0,4+.65*surpriseLevel,5.7+.78*surpriseLevel,dark)
+    dot(-1,-2,1.35+.42*surpriseLevel,1.35+.42*surpriseLevel,'white')
+   }
+   c.globalAlpha=.55*glow
+   for(let k=-1;k<2;k++)path('M'+(side*8+k*3-1)+' 12l1.6 -3','#ef7372',1)
+  })
+ }
+ if(surpriseLevel+joy>0){
+  dot(0,-25.5,6.7,4.9,skin)
+  if(surpriseLevel>.23)dot(0,-25,1.3+surpriseLevel,1.2+2*surpriseLevel,dark)
+  else path('M-4 -27 Q0 '+(-22-6*surpriseLevel+joy*2)+' 4 -27',dark,1.8)
+ }
+}
+function pose(){
+ const s=scene,near=gate(.35,1.65,5.55,6.85),lean=gate(1.15,2.2,5.1,6.1),pulse=Math.sin(t*10)
+ const wobble=gate(.1,.48,3.24,3.78)*(.22*Math.sin(t*4.4)+.095*Math.sin(t*6.3))+.36*gate(2.12,2.46,2.51,2.99)+.69*ease(3.04,3.62)
+ const slip=accent(3.47,4.16),scratch=gate(4.46,4.99,6.28,6.97),laugh=gate(4.65,5.05,5.92,6.52)
+ const crouch=accent(4.04,4.91)-ease(6.04,7.12)
+ const tuck=accent(4.28,5.34),away=ease(4.72,5.16)
+ let people=[0,1].map(i=>{
+ let d=i?-1:1,x=240-97*d,y=242,l=0,h=0,r=.025*Math.sin(t*(i?2.3:1.66)+i)+.014*Math.sin(t*(i?4.7:3.2)),arms=[[ -25,32],[25,32]],legs=[[-18,0],[18,0]]
+ const a=arms[+!i],o=arms[i]
+ let trip=[0,0,0,1]
+ if(s===0){
+ trip=i?travel(39,.34,1.11,5.78,6.63,i):travel(22,2.33,2.83,5.46,6.04,i)
+ r+=d*(i?.22*lean:.28*gate(2.9,3.45,4.25,5))
+ if(i){h=-12*lean;legs[1]=[18+11*lean,0];o[0]=29;o[1]=32+16*near-17*lean}
+ else{
+ const shock=surprise()
+ const hand=gate(1.43,1.85,2.18,2.78)
+ l-=3*shock;h+=2.7*shock;r-=.098*shock
+ a[0]-=12*hand;a[1]+=25*hand
+ const shy=gate(3.15,3.7,5.2,5.7)
+ o[0]=-25+13*shy+17*hand;o[1]+=27*shy+26*hand}
+ }
+ if(s===1){
+ const catchIt=gate(2.24,2.51,2.58,3.12)+gate(3.28,3.56,3.72,4.24)
+ const giggle=chuckle()
+ if(i){
+ const tilt=wobble*(1-slip),scrub=Math.sin(17*t)*scratch
+ x-=13*tilt;l=-30*tilt-6*scratch;r=-.49*tilt-.2*scratch+.025*scrub
+ h=-8*catchIt-4*scratch+1.6*scrub
+ arms=[[-51+26*slip,55+41*tilt-22*slip],[51-24*slip+3*scratch+2*scrub,55-41*tilt-21*slip+100*scratch+6*scrub]]
+ legs=[[-21,Math.max(0,tilt)*21],[21,Math.max(0,-tilt)*21]]
+ }else{
+ l=8*near+11*catchIt-3*crouch+1.2*giggle
+ r=.16*near+.17*wobble*(1-slip)-.23*laugh-.045*giggle
+ h=6*catchIt-7*crouch+2.3*giggle
+ a[0]+=32*catchIt+8*crouch;a[1]+=64*catchIt+5*crouch
+ o[0]+=21*crouch;o[1]+=9*crouch
+ }
+ }
+ if(s===2){
+ // A full lap, with a delayed start and a second sprint after a pause.
+ const start=i?1.22:.74, end=i?4.12:3.69
+ const chaseClock=i?start+(end-start)*approach((t-start)/(end-start),.88):t
+ const dash=(a,b)=>{const v=Math.max(0,Math.min(1,((a===start?chaseClock:t)-a)/(b-a)));return v-Math.sin(v*tau)/tau+.32*v*v*(1-v)*(1-v)}
+ const lastLeg=i?ease(4.72,6.24):accent(4.23,6.39)
+ const dist=(i?545:479)*dash(start,end)+(i?111:105)*lastLeg
+ x-=dist;if(x< -70)x+=620
+ const landing=i?.21:0
+ const second=i?gate(4.72,4.87,6.16,6.36):gate(4.23,4.4,4.99,6.02)
+ const run=gate(start,start+.17,end-.23+landing*.36,end+landing)+second
+ // Feet keep pattering even when the pursuer shortens the final strides.
+ const p=dist*.138+(i?Math.max(0,t-4.72)*14:0)
+ const swing=Math.sin(p),wait=i?gate(.45,.69,1.2,1.4):gate(.14,.36,.68,.9)+gate(5.73,6,6.46,6.92)
+ const reset=ease(6.53,7.2)
+ x+=(i?36:-36)*reset
+ l=-10*run;h=run*(5*Math.abs(swing)-2);r-=run*.19+wait*(i?.23:-.22)
+ for(let j=0;j<2;j++){
+ let sign=j?1:-1
+ legs[j]=[sign*(18-run*4+8*run*Math.cos(p)),13*run*Math.max(0,sign*swing)]
+ arms[j]=[sign*(25+run*(12-9*Math.cos(p))),32+run*(18+12*Math.sin(p-.42)*sign)]
+ if(!i){arms[j][0]*=1-.87*wait;arms[j][1]+=22*wait}
+ else{arms[j][1]+=38*wait}
+ const stepBack=Math.sin(Math.PI*reset)
+ legs[j][1]+=stepBack*7*(1+sign*Math.sin(reset*tau))
+ if(i&&!j)arms[j][0]-=13*gate(5.82,6.22,6.44,6.91)
+ }
+ }
+ if(s===3){
+ const solo=i?gate(2.01,2.19,3.55,3.87):gate(.22,.42,1.84,2.04)
+ const duet=gate(4.03,4.23,5.8,6.02),pose=accent(5.89,6.3)-ease(6.52,7.17)
+ const k=solo+duet,beat=duet? (t-4.13)*tau*2.32 : (t-(i?2.09:.32))*tau*(i?2.55:2.18)
+ const side=Math.sin(beat+.28*Math.sin(beat+.55))*d,up=Math.max(0,Math.cos(beat*2)),snap=Math.sin(beat-.63)*d
+ const watch=i?gate(.39,.74,1.62,1.95):gate(2.22,2.59,3.38,3.84)
+ h=k*(-6+6*up)-3*watch+4*pose;l=k*10*side+d*(7*watch+11*pose)
+ r+=k*(.15*snap-.09*side)+d*(.23*watch+.24*pose)
+ for(let j=0;j<2;j++){
+ const dir=j?1:-1,hit=Math.max(0,dir*side),outer=dir===-d
+ legs[j]=[dir*(17+hit*k*8+pose*5),k*hit*9]
+ arms[j]=[dir*(25+10*k)+k*snap*15+pose*dir*(outer?32:8),32+k*(19+dir*snap*16+up*5)+pose*(outer?73:20)]
+ }
+ }
+ if(s===4||s===5){
+ let nap=s===5,close=nap?near:gate(.4,1.85,5,6.6)
+ if(nap){
+ const steps=sleepyStep(i,d)
+ x+=d*steps.dx;legs=steps.legs
+ }else trip=i?travel(69,.48,1.68,5.07,6.25,i):travel(8,1.29,1.65,5.41,5.83,i)
+ let rub=gate(2,2.36,4.16,5)*Math.sin(t*5.6+.38*Math.sin(t*4))
+ r+=d*(nap?.23*lean:i?.31*lean+.075*rub:.095*lean)
+ l=0;h=0
+ if(nap){
+ const settle=gate(2.26+.25*i,3.48+.18*i,4.8,5.43+.12*i),breath=Math.sin(last*.001*(i?2.15:1.8)+i)
+ const sway=sleepyStep(i,d).sway
+ h=settle*(-23+1.4*breath)+2*Math.abs(sway);r=d*settle*(.25+.02*breath)+.035*sway;l=d*9*settle+2.2*sway
+ o[0]-=d*14*settle;o[1]-=25*settle
+ arms[0][0]+=4*sway;arms[1][0]-=4*sway}
+ else{a[0]+=d*3*lean}
+ }
+ const [dist,w,p,dir]=trip
+ x+=d*dist
+ if(w){
+ let bounce=Math.sin(p),stride=Math.cos(p)*dir*d
+ h+=w*(3.7*Math.abs(bounce)-2);l+=w*(dir*d*4+1.4*bounce)
+ r+=w*(.044*Math.sin(p-.5)+dir*d*.052)
+ legs.forEach((foot,j)=>{let sign=j?1:-1;foot[0]=mix(foot[0],sign*(11+stride*4.4),w);foot[1]=w*7*Math.max(0,sign*bounce)
+ arms[j][0]-=sign*stride*w*4;arms[j][1]+=w*(4+sign*3*bounce)})
+ }
+ return {x,y,l,r,h,arms,legs}
+ })
+ if(s===5){
+ // Hands share the same world point throughout the hold.
+ const hold=gate(2.24,2.94,5.14,5.75)
+ const center=(people[0].x+people[1].x)/2
+ const height=27+1.2*Math.sin(t*1.9)
+ people.forEach((p,i)=>{
+ const hand=p.arms[1-i]
+ hand[0]=mix(hand[0],center-p.x,hold)
+ hand[1]=mix(hand[1],height,hold)
+ })
+ }
+ let flower
+ if(s===0){
+ const give=accent(1.03,1.87),take=ease(2.43,3.14),hold=accent(3.26,4.12)
+ const left=people[0],right=people[1]
+ flower=[mix(mix(mix(right.x-26+8*gate(.78,1.08,1.1,1.36),240,give),left.x+42,hold),left.x+5,tuck),mix(mix(right.y-33,188,give)-6*hold,212,tuck)]
+ left.arms[0]=[mix(left.arms[0][0],-4,tuck*(1-ease(5.2,5.55))),mix(left.arms[0][1],35,tuck)]
+ left.r-=.19*gate(4.14,4.62,5.11,5.39)
+ people.forEach(({x,y,arms},i)=>{let k=i?1-ease(3.2,3.76):take*(1-ease(5.15,5.55))
+ let a=arms[+!i];a[0]=mix(a[0],flower[0]-x,k);a[1]=mix(a[1],y-flower[1],k)})
+ }
+ return {people,flower,wobble,near,lean,pulse,tuck,away,scratch,laugh,crouch}
+}
+// Sample the same pose at earlier times so the head follows the shoulders
+// consistently at any refresh rate, including when restarting a scene.
+const stage=$('#stage'),clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
+const makePair=()=>[0,1].map(i=>({x:143+194*i,y:120,angle:0,v:0,body:0,bv:0,lift:0,scale:1,tilt:0,running:0,stride:0,dir:0}))
+let pair=makePair(),hits=[],drag=null,front=1,clock=0
+function resetLift(){followingPair=false;settled=0;activeWindow=1;drag=null;stage.style.cursor='default';pair=makePair();front=1}
+function point(e){
+ const b=stage.getBoundingClientRect()
+ return [(e.clientX-b.left)*600/b.width-60,(e.clientY-b.top)*420/b.height-120]
+}
+function pick(x,y){
+ for(const p of [...hits].reverse()){
+ const dx=(x-p.x)/p.scale,dy=(y-p.y)/p.scale
+ if((dx/(p.i?71:55))**2+(dy/55)**2<=1 || (Math.abs(dx)<33 && dy>36 && dy<136))return p.i
+ }
+ return -1
+}
+function pull(e){
+ const [x,y]=point(e)
+ if(scene===7){stage.style.cursor="pointer";return}
+ if(!drag){stage.style.cursor=pick(x,y)>=0?'grab':'default';return}
+ if(e.pointerId!==drag.id)return
+ const p=pair[drag.i],nx=clamp(x+drag.dx,54,426),ny=clamp(y+drag.dy,54,160)
+ const dx=nx-p.x,dy=ny-p.y
+ p.v=clamp(p.v+dx*.102+dy*.008*Math.sin(p.angle),-5,5)
+ p.bv=clamp(p.bv+dx*.04,-5,5)
+ p.x=nx;p.y=ny
+}
+stage.onpointerdown=e=>{
+ if(drag||e.button!==0)return
+ const [x,y]=point(e),i=pick(x,y)
+
+ if(i<0)return
+ if(scene!==6){
+  const anchors=hits.slice()
+  select(6)
+  for(const h of anchors)Object.assign(pair[h.i],{x:clamp(h.x,54,426),y:clamp(h.y,54,160),scale:h.scale,tilt:h.r})
+ }
+ auto=false;statusText();paused=false;$('#stop').textContent='暂停'
+ const p=pair[i]
+ followingPair=true;delay=.24;settled=0;side=pair[1-i].x>=p.x?1:-1
+ p.running=0;p.dir=0
+ front=i;drag={id:e.pointerId,i,dx:p.x-x,dy:p.y-y}
+ p.v+=(i?1:-1)*0.84;p.bv+=(i?1:-1)*1.05
+ perched=false;send([drag.dx,drag.dy]);stage.style.cursor='grabbing';e.preventDefault()
+}
+stage.onpointermove=null
+function release(e){
+ if(!drag||e&&e.pointerId!==drag.id)return
+ drag=null;stage.style.cursor='grab'
+}
+stage.onpointerup=null
+
+
+function swing(dt){
+ clock+=dt;pursue(dt)
+ pair.forEach((p,i)=>{
+ const held=drag?.i===i
+ const n=Math.max(1,Math.ceil(dt*120)),step=dt/n
+ for(let j=0;j<n;j++){
+  const wave=held?.032*Math.sin(clock*3.7+i):0
+  p.v+=step*(62*(wave-p.angle)-(held?3.9:15)*p.v)
+  p.angle=clamp(p.angle+p.v*step,-.56,.56)
+  p.bv+=step*(95*(p.angle-p.body)-(held?6:18)*p.bv)
+  p.body=clamp(p.body+p.bv*step,-.74,.74)
+ }
+ p.lift=mix(p.lift,held?1:0,1-Math.exp(-dt*(held?17:12)))
+ p.scale=mix(p.scale,1,1-Math.exp(-dt*10))
+ p.tilt*=Math.exp(-dt*9)
+ })
+}
+function renderLift(){
+ hits=[]
+ for(const i of [1-front,front]){
+ const p=pair[i],other=pair[1-i],k=p.lift,d=i?1:-1
+ const watch=other.lift*clamp((other.x-p.x)/175,-1,1)
+ const idle=Math.sin(clock*(i?1.8:2.15)+i)
+ const age=settled%11
+ const lean=(smooth((age-.62)/.68)-smooth((age-2.35)/.78))*(i===front?1:.88)
+ const toward=Math.sign(other.x-p.x),run=p.running,step=run*Math.sin(p.stride)
+ const tilt=lean*toward*.135+run*p.dir*.09+p.tilt+.24*p.angle+.17*watch+(1-k)*idle*.025
+ const bob=(1-k)*idle*1.3-5*Math.abs(step)
+ const cy=p.y-7*k+bob
+ hits.push({i,x:p.x,y:cy,scale:p.scale,r:tilt})
+ dot(p.x,p.y+130,33*(1-.44*k),4.5,'rgba(39,36,64,'+(.12*(1-k))+')')
+ at(p.x,cy,0,()=>{
+ c.scale(p.scale,p.scale)
+ at(-46*Math.sin(tilt),46*Math.cos(tilt),p.angle*.56+p.body*.44,()=>{
+ const hip=54+4*k-bob
+ path('M0 -7 Q'+(-p.body*7)+' 26 0 '+hip,ink,6)
+ for(const side of [-1,1]){
+ const flutter=k*Math.sin(clock*(i?5.2:4.4)+side*1.2)
+ const hand=-side*step*13+side*(26-8*k+flutter*3)-p.body*11
+ const foot=side*step*14+side*(18-9*k+flutter*2)-p.body*13
+ const reach=50-run*10+4*k+flutter*2
+ path('M0 15 Q'+(side*(23-8*k)-p.body*4)+' 21 '+hand+' '+reach,ink,5.6)
+ dot(hand,reach,3.5,3.5,ink)
+ path('M0 '+hip+' Q'+(side*(18-11*k)-p.body*4)+' '+(hip+4+15*k)+' '+foot+' '+(hip+29-12*Math.max(0,side*run*Math.cos(p.stride))+5*k+flutter*2)+' l'+(side*5)+' '+(k*2),ink,6)
+ }
+ })
+ at(0,0,tilt,()=>head(i,51))
+ })
+ }
+ const a=settled%11
+ heart((pair[0].x+pair[1].x)/2,pair[0].y-42-7*smooth(a-1),.7*(smooth((a-1.05)/.32)-smooth((a-2.05)/.44)))
+}
+let delay=0,settled=0,side=1,followingPair=false,activeWindow=1
+const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
+function pursue(dt){
+ if(!followingPair)return
+ const p=pair[front],q=pair[1-front]
+ delay-=dt
+ if(delay>0)return
+ if(p.x+side*110>426||p.x+side*110<54)side=-side
+ const dx=clamp(p.x+side*117,54,426)-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy)
+ const dist=Math.min(d,dt*Math.min(252,Math.max(17,d*7)))
+ if(d>.001){q.x+=dx*dist/d;q.y+=dy*dist/d}
+ q.stride+=dist*.147
+ q.running=mix(q.running,Math.min(1,d/22),1-Math.exp(-dt*17))
+ q.dir=mix(q.dir,dx/Math.max(1,d),1-Math.exp(-dt*12))
+ if(!drag&&d<1)settled+=dt
+ else settled=0
+}
+const send=o=>window.webkit.messageHandlers.corner.postMessage(o)
+let desktopOnly=false,previous=-1,nap=0,untilPeek=Date.now()+24000+Math.random()*25000,perched=false
+function play(n){
+ if(perched){perched=false;send("home")}
+ if(scene<6)previous=scene;auto=true;select(n);nap=25+Math.random()*20
+}
+function nextScene(){
+ const choices=[0,1,2,3,4,5].filter(i=>i!==scene&&i!==previous)
+
+ if(!desktopOnly&&Date.now()>untilPeek){
+  untilPeek=Date.now()+55000+Math.random()*90000
+  send("find");return
+ }
+ play(choices[Math.floor(Math.random()*choices.length)])
+}
+function perch(){
+ if(drag||paused||perched)return
+ perched=true;select(7)
+}
+function peek(){
+ hits=[]
+ const edge=150
+ for(let i=0;i<2;i++){
+  const age=t-i*.26, rise=smooth(age/.6)*smooth((8-t-i*.18)/.55)
+  const x=180+i*120, y=edge+59-90*rise+Math.sin(age*2+i)*1.8
+  const tilt=(i?-.12:.12)+.045*Math.sin(t*2+i)
+  c.save();c.beginPath();c.rect(-60,-120,600,edge+120);c.clip()
+  at(x,y,tilt,()=>head(i,51))
+  c.restore()
+  const hands=smooth((age-.2)/.31)*smooth((8-t-i*.18)/.4)
+  for(const d of [-1,1])dot(x+d*30,edge,8*hands,5.6*hands,ink)
+  if(rise>.38)hits.push({i,x,y,scale:1,r:tilt})
+ }
+}
+function frame(now){
+ if(paused&&reported){last=now;requestAnimationFrame(frame);return}
+ if(scene===8&&now-last<50){requestAnimationFrame(frame);return}
+ const dt=Math.min(.07,(now-last)/1000);last=now
+ if(!paused){
+  if(scene===8){t+=dt;if(t>=wait)nextScene()}
+  else if(scene===6){swing(dt);if(!drag&&settled>2.6)rest()}
+  else if(scene===7){t+=dt;if(t>=8)rest()}
+  else if(scene===5&&t>3.85&&nap>0)nap-=dt
+  else {t+=rate()*dt;if(t>=7.2)rest()}
+ }
+ draw()
+ if(!paused||!reported){send(hits.map(h=>[h.x,h.y,h.scale,scene===7?1:0]));reported=paused}
+ requestAnimationFrame(frame)
+}
+let reported=false
+function carry(x,y,dx,dy){
+ if(!drag)return
+ let p=pair[drag.i],q=pair[1-drag.i]
+ q.x=clamp(q.x-dx,63,416);q.y=clamp(q.y-dy,60,158)
+ p.v=clamp(p.v+(x-p.x+dx)*.042,-4,4)
+ p.x=x;p.y=y
+}
+let wait=0,idlePose=[0,0],lastPose=''
+function chooseRest(force){
+ const prone=force||(!lastPose.includes('2')&&Math.random()<.22)
+ const list=prone?['20','02','21','12','22']:['00','01','10','11']
+ const options=list.filter(key=>key!==lastPose||force)
+ lastPose=options[Math.floor(Math.random()*options.length)]
+ idlePose=Array.from(lastPose,Number)
+}
+function rest(force=false){
+ chooseRest(force)
+ if(perched){perched=false;send("home")}
+ if(scene<6)previous=scene
+ wait=45+45*Math.random();select(8)
+}
+// Sample the opaque chin in portrait coordinates once per image.
+const outlines=new WeakMap()
+function chin(i,d,r){
+ const img=pics[i],h=i?96:106,w=Math.min(142,h*img.naturalWidth/img.naturalHeight)
+ if(!outlines.has(img)){
+  const tile=document.createElement('canvas');tile.width=288;tile.height=220
+  const ctx=tile.getContext('2d',{willReadFrequently:true})
+  ctx.drawImage(img,144-w,2*(110-h),w*2,h*2)
+  const pixels=ctx.getImageData(0,0,288,220).data,edge=[]
+  for(let col=0;col<288;col++){
+   for(let row=219;row>0;row--)if(pixels[(row*288+col)*4+3]>140){
+    edge.push([col/2-72,row/2-55]);break
+   }
+  }
+  outlines.set(img,edge)
+ }
+ let px=-15,py=47,best=-Infinity
+ const sin=Math.sin(r),cos=Math.cos(r)
+ for(const [u,v] of outlines.get(img)){
+  const a=d*(u*cos-v*sin),b=u*sin+v*cos
+  const score=b-.085*(a+17)**2
+  if(score>best){best=score;px=a;py=b}
+ }
+ return [px,py]
+}
+function lounge(){
+ hits=[]
+ for(let i=0;i<2;i++){
+ const d=i?1:-1,x=i?307:173,b=Math.sin(t*(i?1.43:1.21)+i*2),y=162+b*1.4
+ if(idlePose[i]!==2){
+  const sit=idlePose[i]===1,X=i?323:157,Y=(sit?145:112)+b*1.35
+  const tilt=-d*(.04+.023*b+.075*Math.pow(Math.max(0,Math.sin(.47*t+i)),6))
+  dot(X,245,sit?44:32,4,'#28263821')
+  at(X,0,0,()=>{
+   c.scale(d,1)
+   if(sit){
+    path('M0 180 Q-1 211 7 238',ink,6)
+    path('M7 238 Q-13 216 -30 240 l-8 0',ink,6)
+    path('M7 238 Q-2 241 -14 242 l-6 0',ink,6)
+    path('M1 206 Q18 214 26 240 l6 0',ink,5.6)
+    path('M1 206 Q-11 214 -17 227',ink,5.6)
+   }else{
+    path('M0 150 L0 213',ink,6)
+    for(const k of [-1,1]){
+     path('M0 213 Q'+k*11+' 221 '+k*15+' 241 l'+k*6+' 0',ink,6)
+     path('M0 180 Q'+k*(20+b)+' 192 '+k*21+' '+(211+b),ink,5.6)
+    }
+   }
+  })
+  at(X,Y,tilt,()=>head(i,51));hits.push({i,x:X,y:Y,scale:1,r:tilt})
+  continue
+ }
+ const r=d*(.17+.019*b),[palm,edge]=chin(i,d,r),contact=y+edge+3
+ const kick=Math.pow(Math.max(0,Math.cos(t*.69+i*3)),8)*9
+ dot(x+36*d,245,62,4,'#28263821')
+ at(x,0,0,()=>{
+ c.scale(d,1)
+ path('M12 198 Q31 '+(235+b)+' 59 236',ink,6)
+ path('M59 236 Q77 231 86 208 L94 206',ink,6)
+ path('M59 236 Q82 248 101 '+(226-kick)+' l9 1',ink,6)
+ // Far arm rests beyond the elbow. The near arm folds under the chin.
+ path('M26 214 Q27 236 43 240 l6 0',ink,5.6)
+ path('M30 218 Q12 237 '+(palm+7)+' 241 Q'+(palm+2)+' 242 '+palm+' '+contact,ink,5.6)
+ dot(palm,contact,7,5,ink)
+ })
+ at(x,y,r,()=>head(i,51))
+ hits.push({i,x,y,scale:1,r})
+ }
+}
+async function wear(data){
+ const pairImages=await Promise.all(data.map(async (src,i)=>{
+ if(!src)return originals[i]
+ const img=new Image();img.src=src;try{await img.decode();return img}catch{return originals[i]}
+ }))
+ pics.splice(0,2,...pairImages);rest();draw()
+}
+function draw(){
+ c.setTransform(3,0,0,3,180,360);c.clearRect(-60,-120,600,420);c.lineCap=c.lineJoin='round'
+ if(scene===8){lounge();return}if(scene===7){peek();return}if(scene===6){renderLift();return}
+ hits=[]
+ const s=scene,now=t;if(s===2){c.save();c.beginPath();c.rect(0,0,480,300);c.clip()}
+ 
+ t=Math.max(0,now-.087);const lag=pose().people
+ t=Math.max(0,now-.198);const tail=pose().people
+ t=now
+ const {people,flower,wobble,near,lean,pulse,tuck,away,scratch,laugh,crouch}=pose()
+ people.forEach((p,i)=>{
+ const d=i?-1:1
+ const follow=.29*p.r+1.02*lag[i].r-.31*tail[i].r
+ const sway=.006*(lag[i].l-p.l)
+ const weight=s===5?.55:s===1&&i?.5:1
+ p.r=mix(p.r,follow*1.18+sway,weight)
+ if(s===0)p.r+=i?-.13*gate(.99,1.26,1.35,1.94):.10*gate(3.25,3.54,3.75,4.17)
+ if(s===2)p.r+=d*.14*gate(3.65,3.93,4.03,4.43)
+ if(s===3)p.r+=d*.085*Math.sin(10*t-.84)*gate(.3,.72,5.62,6.05)
+ if(s===4)p.r+=d*.05*gate(1.6,2.06,4.15,4.82)
+ if(s===5)p.r+=d*.11*gate(2.43+i*.49,2.79+i*.49,2.88+i*.49,3.38+i*.49)
+ p.bob=weight*Math.max(-3,Math.min(3,(lag[i].h-p.h)*.33))
+ if(s===1&&!i){
+ const m=79+p.h+p.bob+1.4*Math.sin(t*1.78)
+ p.arms[1][0]=mix(p.arms[1][0],p.l+22*Math.sin(p.r)+11*Math.cos(p.r),laugh)
+ p.arms[1][1]=mix(p.arms[1][1],m+22*Math.cos(p.r)-11*Math.sin(p.r),laugh)
+ }
+ })
+ people.forEach(({x,y,l,r,h,arms,legs,bob},i)=>{
+ const centerX=x
+ for(const shift of [0]){
+ x=centerX+shift
+ if(x < -95 || x>575)continue
+ dot(x,245,34,5,'#27244019')
+ at(x,y,0,()=>{
+ let hip=29+h*.57,sh=62+h,neck=79+h+bob+1.4*Math.sin(t*(i?2.28:1.78)+i)
+ const bow=s===1&&!i?crouch:0
+ const arch=bow*(3+2*chuckle())
+ const shoulder=l*.68-arch*.45
+ if(!bow)path('M0 '+(-hip)+' L'+l+' '+(-neck-18),ink,6)
+ else path('M0 '+(-hip)+' Q'+(l*.38-arch)+' '+(-sh-arch*.28)+' '+l+' '+(-neck-18),ink,6)
+ const bendKnee=bow*.42
+ legs.forEach(([u,v],j)=>{
+ const side=j?1:-1, k=bendKnee
+ const foot=u-side*3*k
+ const knee=mix(u,side*6,k)
+ const kneeY=mix(-hip+4-v*.35,-32,k)
+ path('M0 '+(-hip)+' Q'+knee+' '+kneeY+' '+foot+' '+(-v)+' l'+(side*(5-12*k))+' '+(-2*k),ink,6)
+ })
+ function arm(j){
+ const [u,v]=arms[j],b=j?1:-1
+ const lift=.5+.5*Math.tanh((v-sh)/22)
+ const bend=mix(-6,19,lift)+(s===0&&!i?21*gate(1.43,1.85,2.18,2.78):0)
+ const elbowX=mix(l*.68,u,.58)+b*(10+6*lift+(s===0&&!i?11*gate(1.43,1.85,2.18,2.78):0))+(s===1&&j===1?(i?37*scratch:11*laugh):0)
+ path('M'+shoulder+' '+(-sh)+' Q'+elbowX+' '+(-(sh+v)/2+bend)+' '+u+' '+(-v),ink,5.6)
+ const join=s===5&&j===1-i?gate(2.75,2.94,5.14,5.36):0;dot(u,-v,3.5+2*join,3.5+join,ink)
+ }
+ arm(0);if(s!==1)arm(1)
+ const scale=1
+ hits.push({i,x:scale*(x+l+51*Math.sin(r)),y:scale*(y-neck-51*Math.cos(r)),scale,r})
+ at(l,-neck,r,()=>head(i,0))
+ if(s===1){
+ arm(1)
+ if(i&&scratch>0){
+ c.globalAlpha=scratch
+ dot(-16,-95,9,3.8,'#f16b7177');dot(36,-105,8,3.6,'#f16b7177')
+ path('M42 -139l7 -6 M44 -132l9 -2',ink,2.4)
+ c.globalAlpha=1
+ }
+ }
+ })
+ }
+ })
+ if(s===0){
+ c.globalAlpha=ease(0,.35)
+ const scale=1-away
+ if(scale>0)at(...flower,0,()=>{c.scale(scale,scale);rose(0,0,-.07+.48*ease(2.8,3.7)-1.23*tuck)})
+ c.globalAlpha=1;heart(240,62-22*ease(3.2,5),gate(3.2,3.55,4.32,4.74)*(1+.08*pulse))
+
+ }
+ if(s===1){
+ const p=people[1]
+ const crownX=p.x+p.l+51*Math.sin(p.r),crownY=p.y-79-p.h-p.bob-1.4*Math.sin(t*2.28+1)-51*Math.cos(p.r)-41
+ const u=Math.max(0,Math.min(1,(t-3.48)/.79))
+ const fall=1-(1-u)**2, impact=Math.max(0,t-4.27)
+ const roll=impact?Math.sin(impact*15)*Math.exp(-5*impact):0
+ const rest=ease(4.29,4.95)
+ const angle=mix(wobble,2.32,u)+.25*roll+.83*rest
+ const px=mix(crownX,430,fall),py=mix(crownY,134,u*u)-Math.abs(roll)*20-8*Math.sin(Math.PI*rest)
+ c.globalAlpha=ease(0,.26)*(1-ease(6.39,7.08))
+ dot(480-rest*50,245,51*u,5,'#302e3c19')
+ balance(px,py,angle)
+ c.globalAlpha=1
+ }
+ if(s===2){
+ const p=people[0],b=people[1]
+ c.globalAlpha=gate(.08,.35,6.51,7.1);for(let shift of [0])angry(shift+p.x+p.l+32,p.y-181-p.h+2*pulse);c.globalAlpha=1
+ if(t>.8&&t<6.25)for(let shift of [0])at(shift+b.x+b.l+51,b.y-155,.4,()=>{path('M0 -10 Q-11 6 0 7 Q11 6 0 -10','#64b9e7')})
+ }
+ if(s===4)heart(249,43+3*pulse,lean)
+ if(s===5){c.fillStyle='#797c9d';c.font='bold 18px system-ui';for(let i=0;i<2;i++){let z=(last*.0006+i*.48)%1;c.globalAlpha=gate(2.81,3.53,4.84,5.44)*Math.sin(Math.PI*z);c.fillText('z',i?369:102,113-z*47)}c.globalAlpha=1}
+if(s===2)c.restore()
+}
+// Each interval eases into a slower tail, then back to normal speed.
+const tails=[
+ [[.83,1.16,.66],[1.64,2.2,.78],[2.42,2.96,.74],[3.19,3.89,.62],[4.63,5.24,.68]],
+ [[2.45,2.98,.68],[4.37,4.99,.66],[5.35,6.46,.61],[6.52,7.12,.75]],
+ [[3.46,4.08,.58],[4.11,4.5,.62],[6.27,6.69,.72]],
+ [[1.65,2.02,.62],[3.43,3.96,.66],[5.98,6.96,.53]],
+ [[1.24,1.98,.52],[2.03,2.56,.65],[4.03,5.04,.67]],
+ [[1.81,2.81,.76],[2.98,3.88,.7],[4.2,5.2,.73]]
+]
+function rate(){
+ let speed=1
+ for(const [a,b,min] of tails[scene]){
+ const edge=Math.min(.16,(b-a)*.3)
+ speed-=(1-min)*gate(a,a+edge,b-edge,b)
+ }
+ return speed
+}
+const originals=pics.slice()
+rest();Promise.all([...pics,...props].map(p=>p.decode())).then(()=>{send("ready");requestAnimationFrame(frame)})
+</script></html>

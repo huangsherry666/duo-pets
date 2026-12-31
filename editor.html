@@ -1,0 +1,68 @@
+<!doctype html><meta charset=utf-8>
+<style>
+*{box-sizing:border-box}body{font:14px -apple-system;color:#35322f;background:#faf9f6;text-align:center;margin:25px 26px;user-select:none}
+h2{font-size:19px;font-weight:600;margin:0 0 20px}section,footer{display:flex;align-items:center;justify-content:space-between}
+article{background:white;border-radius:22px;border:1px solid #e9e6df;width:203px;padding:12px}
+canvas{display:block;width:177px;height:177px;cursor:pointer;touch-action:none;border-radius:16px;background:#f7f5ef}
+input{width:148px;accent-color:#645c54;margin:12px 0 0}button{font:inherit;border:none;border-radius:20px;padding:9px 17px;background:transparent;color:inherit;cursor:pointer}
+button:hover{background:#eeeae4}b{color:#c95761;font-size:18px}#ok{background:#35322f;color:white;padding:11px 26px}
+footer{margin-top:16px}p{font-size:12px;color:#82796d;height:16px;margin:12px 0 0}
+</style>
+<h2>今天换谁来陪你？</h2><section><article></article><b>♥</b><article></article></section>
+<p id="hint">点头像选图，也可以直接拖进来</p>
+<footer><button onclick="loadPair(['',''])">恢复默认</button><button id="ok">放到桌面</button></footer>
+<script src="art.js"></script><script>const defaults=picsData;
+const send=x=>webkit.messageHandlers.edit.postMessage(x), cards=[...document.querySelectorAll('article')]
+let pending=0
+async function set(i,src,fresh=false){
+ const a=cards[i],rev=a.rev=(a.rev||0)+1
+ pending++
+ try{
+ const im=new Image;im.src=src||defaults[i];await im.decode()
+ if(a.rev!==rev)return
+ const c=a.querySelector('canvas'),ctx=c.getContext('2d'),slider=a.querySelector('input')
+ let x=0,y=0,down,round=false
+ if(fresh){
+ ctx.clearRect(0,0,400,400);ctx.drawImage(im,0,0,400,400)
+ const pixels=ctx.getImageData(0,0,400,400).data
+ round=![3,1599,pixels.length-1,pixels.length-1597].some(n=>pixels[n]<100)
+ }
+ slider.value=1;slider.disabled=!src
+ let changed=fresh
+ function paint(){
+ const s=400*slider.value/(round?Math.min(im.width,im.height):Math.max(im.width,im.height)),w=s*im.width,h=s*im.height
+ const lim=n=>Math.max(round?0:80,(n-400)/2)
+ x=Math.min(lim(w),Math.max(-lim(w),x));y=Math.min(lim(h),Math.max(-lim(h),y))
+ ctx.clearRect(0,0,400,400);ctx.save()
+ if(round){ctx.beginPath();ctx.arc(200,200,199,0,7);ctx.clip()}
+ ctx.drawImage(im,200-w/2+x,200-h/2+y,w,h);ctx.restore()
+ }
+ a.value=()=>{
+ if(!changed)return src
+ if(round)return c.toDataURL()
+ const bytes=ctx.getImageData(0,0,400,400).data
+ let l=400,r=-1,u=400,b=-1
+ for(let j=0;j<160000;j++)if(bytes[j*4+3]>10){const X=j%400,Y=Math.floor(j/400);l=Math.min(X,l);r=Math.max(r,X);u=Math.min(u,Y);b=Math.max(b,Y)}
+ if(r<l)throw Error()
+ const cut=document.createElement('canvas');cut.width=r-l+1;cut.height=b-u+1
+ cut.getContext('2d').drawImage(c,-l,-u);return cut.toDataURL()
+ }
+ slider.oninput=()=>{changed=true;paint()}
+ c.onpointerdown=e=>{down=[e.clientX,e.clientY,x,y];c.setPointerCapture(e.pointerId)}
+ c.onpointermove=e=>{if(!down||!src)return;let dx=e.clientX-down[0],dy=e.clientY-down[1];if(Math.hypot(dx,dy)<3)return;changed=true;x=down[2]+dx*400/177;y=down[3]+dy*400/177;paint()}
+ c.onpointerup=e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<3)send(i);down=null}
+ c.onpointercancel=()=>down=null
+ paint();hint.textContent=fresh?'拖动头像调位置，滑动横条调大小':'点头像选图，也可以直接拖进来'
+ }catch(e){hint.textContent='这张图没打开，换一张试试吧'}finally{pending--}
+}
+cards.forEach((a,i)=>{
+ a.innerHTML='<canvas width=400 height=400></canvas><input type=range min=1 max=4 step=.01 value=1><br><button>换'+(i?'右':'左')+'边</button>'
+ a.querySelector('button').onclick=()=>send(i)
+ a.ondragover=e=>e.preventDefault()
+ a.ondrop=e=>{e.preventDefault();let f=e.dataTransfer.files[0];if(!f||!f.type.startsWith('image/')||f.size>32*1024*1024){hint.textContent='请选择 32 MB 以内的图片';return;}const url=URL.createObjectURL(f);set(i,url,true).finally(()=>URL.revokeObjectURL(url))}
+})
+function loadPair(pair){pair.forEach((v,i)=>set(i,v))}
+ok.onclick=()=>{if(!pending&&cards.every(a=>a.value)){try{send(cards.map(a=>a.value()))}catch{hint.textContent='头像没选好，换一张试试吧'}}}
+document.ondragover=e=>e.preventDefault();document.ondrop=e=>e.preventDefault()
+send('ready')
+</script>

@@ -2,6 +2,10 @@
 
 换上两张头像，让你家那两位在桌面上一起摸鱼吧 ♡
 
+**[下载 Mac 版](https://github.com/huangsherry666/duo-pets/releases/download/v0.2.0-beta.1/DuoPets-Mac.zip)**
+
+解压打开，选好两张图，点「放到桌面」就好啦。
+
 双击换头像，拖走一位，另一位会跟上。右键能选动作、调大小或切换置顶。窗口上方留点空隙，他们偶尔会探头。
 
 <details>
